@@ -1,0 +1,47 @@
+{
+  "name": "whatsapp-doctor",
+  "version": "0.1.0",
+  "description": "Diagnose a WhatsApp Cloud API setup and find out why your webhook returns 200 but delivers nothing.",
+  "type": "module",
+  "bin": {
+    "whatsapp-doctor": "bin/whatsapp-doctor.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --no-warnings test/run.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "whatsapp",
+    "whatsapp-cloud-api",
+    "webhook",
+    "meta",
+    "graph-api",
+    "diagnostics",
+    "cli"
+  ],
+  "author": {
+    "name": "Godwin Danjuma",
+    "email": "hello@degordons.xyz",
+    "url": "https://degordons.xyz"
+  },
+  "homepage": "https://github.com/degordonstech/whatsapp-doctor",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/degordonstech/whatsapp-doctor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/degordonstech/whatsapp-doctor/issues"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,13 @@
+node_modules/
+npm-debug.log*
+*.tgz
+
+# Never commit credentials. This tool reads these files, it does not ship them.
+.env
+.env.*
+!.env.example
+
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
