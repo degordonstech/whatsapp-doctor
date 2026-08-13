@@ -187,14 +187,29 @@ await test('bot protection is named as bot protection, not as a Meta problem', a
   assert.match(r.detail, /Cloudflare/)
 })
 
-await test('a 403 with no CDN in front is read as the app requiring auth', async () => {
+await test('a 401 with no proxy is left unresolved, not called broken', async () => {
+  // Meta signs real deliveries and this probe cannot. A handler that fails
+  // closed SHOULD reject it, so calling that a failure would punish the apps
+  // that get security right.
   const r = await checkCallbackDelivery({
     callbackUrl: URL_OK,
-    fetchImpl: fakeFetch([callback(() => ({ status: 403 }))]),
+    fetchImpl: fakeFetch([callback(() => ({ status: 401, headers: { 'content-type': 'application/json' } }))]),
   })
-  assert.equal(r.status, 'fail')
+  assert.equal(r.status, 'warn')
   assert.match(r.fix, /X-Hub-Signature-256/)
+  assert.match(r.fix, /probably correct/)
   assert.ok(!/bot protection/i.test(r.fix), 'must not blame bot protection with no evidence of a proxy')
+})
+
+await test('a hosting platform header alone is not treated as bot protection', async () => {
+  // Vercel stamps x-vercel-id on every response. Reading that as a WAF would
+  // accuse every healthy Vercel webhook of blocking Meta.
+  const r = await checkCallbackDelivery({
+    callbackUrl: URL_OK,
+    fetchImpl: fakeFetch([callback(() => ({ status: 401, headers: { 'x-vercel-id': 'fra1::abc', 'content-type': 'application/json' } }))]),
+  })
+  assert.equal(r.status, 'warn')
+  assert.ok(!/bot protection/i.test(r.fix), 'a host is not a filter')
 })
 
 await test('User-Agent filtering is only claimed when changing it changes the answer', async () => {

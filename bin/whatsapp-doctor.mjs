@@ -43,11 +43,15 @@ try {
     console.log(renderReport(results, { verbose: config.verbose }))
   }
 
-  process.exit(exitCodeFor(results))
+  // Set the code and let the event loop drain rather than calling
+  // process.exit(). Exiting while a socket from the last probe is still closing
+  // trips a libuv assertion on Windows and prints a crash after a perfectly
+  // good report.
+  process.exitCode = exitCodeFor(results)
 } catch (err) {
   // An unexpected failure is a bug in this tool, not a diagnosis. Say so
   // plainly rather than dressing it up as a finding.
   console.error(`\n  whatsapp-doctor could not finish: ${redact(err?.message || String(err))}\n`)
   if (process.env.DEBUG) console.error(err)
-  process.exit(2)
+  process.exitCode = 2
 }

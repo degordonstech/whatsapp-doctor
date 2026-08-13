@@ -19,15 +19,30 @@
 const META_UA = 'facebookplatform/1.0 (+http://developers.facebook.com)'
 const PLAIN_UA = 'whatsapp-doctor'
 
-function cdnSignature(headers) {
+// Only things that actually sit in front of an app and can refuse a request
+// before your code runs.
+//
+// Deliberately excludes plain hosting platforms. Vercel, for one, stamps
+// x-vercel-id on every single response, so treating it as evidence of a WAF
+// turns every healthy Vercel webhook into a false accusation of bot protection.
+// A host is not a filter.
+function proxySignature(headers) {
   const server = (headers.get('server') || '').toLowerCase()
   const hints = []
-  if (server.includes('cloudflare') || headers.get('cf-ray')) hints.push('Cloudflare')
+  if (server.includes('cloudflare') || headers.get('cf-ray') || headers.get('cf-mitigated')) hints.push('Cloudflare')
   if (server.includes('akamai') || headers.get('x-akamai-request-id')) hints.push('Akamai')
-  if (headers.get('x-sucuri-id')) hints.push('Sucuri')
-  if (headers.get('x-vercel-id')) hints.push('Vercel')
-  if (server.includes('awselb') || headers.get('x-amzn-trace-id')) hints.push('AWS')
+  if (headers.get('x-sucuri-id') || headers.get('x-sucuri-block')) hints.push('Sucuri')
+  if (headers.get('x-iinfo') || server.includes('incapsula')) hints.push('Imperva')
   return hints
+}
+
+// Does this response look like it came from the application, or from an edge
+// that never let the request through? An app answering its own 401 typically
+// replies with JSON and its own headers; an edge block is usually an HTML
+// challenge page.
+function looksLikeAppResponse(headers) {
+  const type = (headers.get('content-type') || '').toLowerCase()
+  return type.includes('json') || type.includes('text/plain')
 }
 
 async function probe(url, { method, headers = {}, body, fetchImpl, timeoutMs = 15000 }) {
@@ -156,7 +171,7 @@ export async function checkCallbackDelivery({ callbackUrl, fetchImpl = globalThi
     }
   }
 
-  const cdn = cdnSignature(meta.headers)
+  const cdn = proxySignature(meta.headers)
 
   if (meta.status === 401 || meta.status === 403) {
     // Which of the two causes is this?
@@ -188,11 +203,20 @@ export async function checkCallbackDelivery({ callbackUrl, fetchImpl = globalThi
       }
     }
 
+    // No proxy in front, and the User-Agent made no difference. This is most
+    // likely your own handler refusing an unsigned request, which is correct.
+    //
+    // Meta signs every real delivery with X-Hub-Signature-256. This probe is
+    // deliberately unsigned, because forging a signature would need your app
+    // secret. So a webhook that fails closed SHOULD reject it, and reporting
+    // that as a fault would punish the apps that get security right. It is
+    // reported as unresolved rather than broken, with the way to tell.
+    const fromApp = looksLikeAppResponse(meta.headers)
     return {
-      id, title, status: 'fail',
-      detail: `POST rejected with HTTP ${meta.status}.`,
-      fix: 'The endpoint refuses unauthenticated POSTs. Meta cannot log in, so the webhook route must be public and verify the X-Hub-Signature-256 header itself rather than sitting behind auth or an IP allowlist.',
-      data: { status: meta.status },
+      id, title, status: 'warn',
+      detail: `POST answered HTTP ${meta.status}${fromApp ? ' with an application response' : ''}, and this probe is unsigned.`,
+      fix: 'This is probably correct: Meta signs real deliveries with X-Hub-Signature-256, and a handler that fails closed will reject an unsigned probe like this one. Nothing here can tell the difference between that and a blanket auth wall, so confirm it by sending yourself a WhatsApp message and checking your own logs for the delivery. If nothing arrives, make sure the route is public and verifies the signature itself rather than sitting behind auth or an IP allowlist.',
+      data: { status: meta.status, unsignedProbe: true },
     }
   }
 
